@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>명화 탐험 지도</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        body { margin: 0; padding: 0; background-color: #fcf9f2; }
+        #map { width: 100vw; height: 100vh; }
+        .custom-popup .leaflet-popup-content-wrapper {
+            background: #fffdf8;
+            border-radius: 12px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            font-family: 'Malgun Gothic', sans-serif;
+        }
+        .custom-popup .leaflet-popup-content { margin: 15px; line-height: 1.6; }
+        .museum-title { color: #8b5a2b; font-size: 16px; margin-bottom: 8px; border-bottom: 2px dashed #eaddc5; padding-bottom: 5px; }
+        .art-list { list-style: none; padding: 0; margin: 0; }
+        .art-list li { margin-bottom: 6px; }
+        .art-link { text-decoration: none; color: #4a7c59; font-weight: bold; }
+        .art-link:hover { color: #2e5239; text-decoration: underline; }
+    </style>
+</head>
+<body>
+
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    
+    <script>
+        const map = L.map('map').setView([48.0, 10.0], 4);
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap &copy; CARTO'
+        }).addTo(map);
+
+        // 회원님의 구글 시트 CSV 주소입니다.
+        const publicSpreadsheetUrl = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vS-6G1WPTOOvzXvSPXwZ4hdM8uyFuU1POdCEMuKVU0yOxsojZqH0HIWdG1oHbESpjlAlfUr_kf2uSpt/pub?output=csv'; 
+
+        // 디버깅이 포함된 데이터 읽기 코드
+        Papa.parse(publicSpreadsheetUrl, {
+            download: true,
+            header: true, 
+            complete: function(results) {
+                console.log("✅ 1. 시트에서 불러온 원본 데이터:", results.data); 
+
+                const data = results.data;
+                const museumGroups = {};
+
+                data.forEach((row, index) => {
+                    if (!row.Museum) {
+                        console.log(`⚠️ [${index + 2}행] 'Museum' 데이터가 없어 건너뜁니다.`, row);
+                        return; 
+                    }
+
+                    if (!museumGroups[row.Museum]) {
+                        museumGroups[row.Museum] = {
+                            lat: parseFloat(row.Latitude),
+                            lng: parseFloat(row.Longitude),
+                            artworks: []
+                        };
+                    }
+                    
+                    museumGroups[row.Museum].artworks.push({
+                        title: row.Title,
+                        artist: row.Artist,
+                        link: row.Link
+                    });
+                });
+
+                console.log("✅ 2. 미술관별로 묶인 데이터:", museumGroups); 
+
+                for (const museumName in museumGroups) {
+                    const museum = museumGroups[museumName];
+                    
+                    if (!isNaN(museum.lat) && !isNaN(museum.lng)) {
+                        const marker = L.marker([museum.lat, museum.lng]).addTo(map);
+
+                        let popupHtml = `<div class="museum-title"><b>${museumName}</b></div><ul class="art-list">`;
+                        museum.artworks.forEach(art => {
+                            popupHtml += `<li><a href="${art.link}" target="_blank" class="art-link">${art.title}</a> (${art.artist})</li>`;
+                        });
+                        popupHtml += `</ul>`;
+
+                        marker.bindPopup(popupHtml, { className: 'custom-popup' });
+                    } else {
+                        console.error(`🚨 [좌표 오류] ${museumName}의 위도(${museum.lat}) 또는 경도(${museum.lng})가 숫자가 아닙니다!`);
+                    }
+                }
+            }
+        });
+    </script>
+</body>
+</html>
